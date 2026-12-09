@@ -72,6 +72,14 @@ internal static class AgentBridgeProtocol
             }
 
             settings = JsonSerializer.Deserialize<SettingsSchema>(json);
+            if (settings?.Agent != null &&
+                !root.GetProperty("agent").TryGetProperty("language", out _))
+            {
+                // The SDK defaults Agent.Language to "en", but the browser never sent it,
+                // and the Agent API rejects agent.language for any Flux (v2) listen provider.
+                settings.Agent.Language = null;
+            }
+
             return settings != null;
         }
         catch (JsonException)
