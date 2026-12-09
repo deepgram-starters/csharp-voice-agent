@@ -306,6 +306,72 @@ public class SettingsSerializationTests
             .GetString());
     }
 
+    [Fact]
+    public void FluxMultiSettingsDoNotSerializeAnAgentLanguage()
+    {
+        const string browserSettings = """
+            {
+              "type": "Settings",
+              "audio": {
+                "input": { "encoding": "linear16", "sample_rate": 16000 },
+                "output": { "encoding": "linear16", "sample_rate": 24000 }
+              },
+              "agent": {
+                "listen": {
+                  "provider": {
+                    "type": "deepgram",
+                    "version": "v2",
+                    "model": "flux-general-multi",
+                    "language_hints": ["en", "es"]
+                  }
+                },
+                "speak": {
+                  "provider": { "type": "deepgram", "model": "aura-2-carina-es" }
+                },
+                "think": {
+                  "provider": { "type": "open_ai", "model": "gpt-4o-mini" },
+                  "prompt": "You are a helpful assistant."
+                }
+              }
+            }
+            """;
+
+        Assert.True(AgentBridgeProtocol.TryParseInitialSettings(browserSettings, out var settings));
+        Assert.NotNull(settings);
+        using var serialized = JsonDocument.Parse(settings.ToString());
+        var agent = serialized.RootElement.GetProperty("agent");
+
+        // The SDK defaults Agent.Language to "en", and the Agent API rejects
+        // agent.language for any Flux (v2) listen provider with INVALID_SETTINGS.
+        Assert.False(agent.TryGetProperty("language", out _));
+    }
+
+    [Fact]
+    public void ExplicitAgentLanguageFromTheBrowserIsPreserved()
+    {
+        const string browserSettings = """
+            {
+              "type": "Settings",
+              "audio": {
+                "input": { "encoding": "linear16", "sample_rate": 16000 },
+                "output": { "encoding": "linear16", "sample_rate": 16000 }
+              },
+              "agent": {
+                "language": "es",
+                "listen": { "provider": { "type": "deepgram", "model": "nova-3" } },
+                "speak": { "provider": { "type": "deepgram", "model": "aura-2-thalia-en" } },
+                "think": { "provider": { "type": "open_ai", "model": "gpt-4o-mini" } }
+              }
+            }
+            """;
+
+        Assert.True(AgentBridgeProtocol.TryParseInitialSettings(browserSettings, out var settings));
+        Assert.NotNull(settings);
+        using var serialized = JsonDocument.Parse(settings.ToString());
+
+        Assert.Equal("es", serialized.RootElement.GetProperty("agent").GetProperty("language").GetString());
+    }
+
     private const string ValidSettings = """
         {
           "type": "Settings",
